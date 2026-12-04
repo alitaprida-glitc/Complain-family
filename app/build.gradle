@@ -1,0 +1,25 @@
+plugins { id "com.android.application" }
+android {
+    namespace "com.familynest.komplain"
+    compileSdk 34
+    defaultConfig {
+        applicationId "com.familynest.komplain"
+        minSdk 24
+        targetSdk 34
+        versionCode Integer.parseInt(System.getenv("BUILD_NO") ?: "1")
+        versionName "1.0." + (System.getenv("BUILD_NO") ?: "1")
+    }
+    signingConfigs {
+        tetap {
+            storeFile file("komplain.jks")
+            storePassword "komplain123"
+            keyAlias "komplain"
+            keyPassword "komplain123"
+        }
+    }
+    buildTypes {
+        release { minifyEnabled false; signingConfig signingConfigs.tetap }
+        debug { signingConfig signingConfigs.tetap }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}

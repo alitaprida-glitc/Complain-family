@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Buku Komplain Tamu</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm front-desk tool, quick to use on a phone while walking the villas
+   IDEA: the duty-manager's complaint logbook — each complaint a ticket stub torn from it
+   PICTURE: the live ticket board itself, with status counters on top
+   COLOUR and TYPE: lagoon teal ground band, limestone white page, coral for urgent; Figtree
+   LAYOUT: header band with counters → filter row → ticket list; form slides up as a sheet */
+:root{color-scheme:light dark;--bg:light-dark(#f6f4ef,#0f1719);--card:light-dark(#fff,#172326);--ink:light-dark(#14211f,#e8efed);--mut:light-dark(#5d6b69,#93a5a2);--line:light-dark(#e2ddd2,#24363a);--sea:#0e4f5c;--sea2:light-dark(#d9ecee,#123a42);--coral:#e2553b;--amber:#d99a1e;--ok:#2f8a5b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+.wrap{max-width:1100px;margin:0 auto;padding:0 max(4vw,14px)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--sea);color:#eaf6f5;padding:22px 0 26px}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;justify-content:space-between}
+h1{font-size:clamp(26px,5vw,40px);line-height:1.05;margin:0;font-weight:800;letter-spacing:-.01em}
+.sub{margin:4px 0 0;color:#b9dcdc;font-size:15px}
+.btn{border:0;border-radius:12px;min-height:44px;padding:0 18px;font-weight:700}
+.add{background:var(--coral);color:#fff;font-size:17px;box-shadow:0 6px 18px #0004}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:20px}
+.stat{background:#ffffff14;border:1px solid #ffffff22;border-radius:14px;padding:12px 14px;text-align:left;color:inherit}
+.stat b{display:block;font-size:clamp(26px,5vw,38px);line-height:1;font-weight:800}
+.stat span{font-size:13px;color:#cfe7e6}
+.stat.hot b{color:#ffb3a3}
+@media(max-width:600px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.note{font-size:13px;margin-top:12px;color:#cfe7e6}
+.note:empty{display:none}
+</style>
+<header>
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <h1>Buku Komplain Tamu</h1>
+        <p class="sub">Family Nest Resort &amp; Villas · catat, tangani, tuntaskan</p>
+      </div>
+      <button class="btn add" id="addBtn">+ Komplain baru</button>
+    </div>
+    <div class="stats" id="stats">
+      <button class="stat" data-s="Baru"><b id="cBaru">–</b><span>Baru, belum ditangani</span></button>
+      <button class="stat" data-s="Proses"><b id="cProses">–</b><span>Sedang diproses</span></button>
+      <button class="stat hot" data-s="hot"><b id="cHot">–</b><span>Prioritas tinggi terbuka</span></button>
+      <button class="stat" data-s="Selesai"><b id="cDone">–</b><span>Selesai hari ini</span></button>
+    </div>
+    <div class="note" id="mode"></div>
+  </div>
+</header>
+
+<style>
+.bar{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 0}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tabs{display:flex;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:3px;overflow-x:auto}
+.tabs button{border:0;background:none;border-radius:9px;min-height:38px;padding:0 12px;font-weight:600;color:var(--mut);white-space:nowrap}
+.tabs button[aria-pressed=true]{background:var(--sea);color:#fff}
+.in{min-height:44px;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:0 12px;font-size:16px}
+#q{flex:1 1 200px}
+.ghost{background:var(--card);border:1px solid var(--line);color:var(--ink)}
+</style>
+<div class="bar">
+  <div class="wrap row">
+    <div class="tabs" id="tabs" role="group" aria-label="Status">
+      <button data-v="open" aria-pressed="true">Terbuka</button>
+      <button data-v="Baru" aria-pressed="false">Baru</button>
+      <button data-v="Proses" aria-pressed="false">Proses</button>
+      <button data-v="Selesai" aria-pressed="false">Selesai</button>
+      <button data-v="all" aria-pressed="false">Semua</button>
+    </div>
+    <input class="in" id="q" type="search" placeholder="Cari villa, nama tamu, isi komplain…" aria-label="Cari">
+    <select class="in" id="fKat" aria-label="Kategori"><option value="">Semua kategori</option></select>
+    <select class="in" id="fWkt" aria-label="Periode">
+      <option value="all">Semua waktu</option><option value="today">Hari ini</option><option value="7">7 hari</option><option value="month">Bulan ini</option>
+    </select>
+    <button class="btn ghost" id="csvBtn">Ekspor CSV</button>
+  </div>
+</div>
+
+<style>
+main{padding:18px 0 60px}
+.list{display:grid;gap:12px}
+.tk{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px 12px;position:relative;border-left:6px solid var(--line)}
+.tk.p-Tinggi{border-left-color:var(--coral)}.tk.p-Sedang{border-left-color:var(--amber)}.tk.p-Rendah{border-left-color:#7fb5bd}
+.tk.done{opacity:.78}
+.th{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+.villa{background:var(--sea);color:#fff;font-weight:800;border-radius:8px;padding:2px 10px;font-size:15px;white-space:nowrap}
+.guest{font-weight:700;font-size:17px}
+.meta{color:var(--mut);font-size:13px;margin-left:auto;white-space:nowrap}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px}
+.chip{font-size:13px;border-radius:999px;padding:2px 10px;background:var(--sea2);white-space:nowrap}
+.chip.st-Baru{background:#fde3dd;color:#8a2412}.chip.st-Proses{background:#fbefd3;color:#6d4a06}.chip.st-Selesai{background:#d9efe2;color:#1d5b3a}
+.desc{margin:6px 0 4px;white-space:pre-wrap}
+.log{margin:8px 0 0;padding:0;list-style:none;border-top:1px dashed var(--line)}
+.log li{font-size:14px;padding:6px 0 0;display:grid;grid-template-columns:auto 1fr;gap:10px}
+.log time{color:var(--mut);white-space:nowrap;font-variant-numeric:tabular-nums}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.acts button{min-height:40px;border-radius:10px;padding:0 12px;font-weight:600;font-size:14px;border:1px solid var(--line);background:var(--bg)}
+.acts .go{background:var(--sea);color:#fff;border-color:var(--sea)}
+.acts .fin{background:var(--ok);color:#fff;border-color:var(--ok)}
+.addlog{display:flex;gap:6px;margin-top:8px}
+.addlog input{flex:1}
+.empty{text-align:center;color:var(--mut);padding:50px 10px;border:2px dashed var(--line);border-radius:16px}
+.empty b{display:block;color:var(--ink);font-size:20px;margin-bottom:4px}
+.recap{margin-top:30px}
+.recap h2{font-size:20px;margin:0 0 10px}
+.bars{display:grid;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px}
+.br{display:grid;grid-template-columns:9em minmax(0,1fr) 2.5em;gap:10px;align-items:center;font-size:14px}
+.br i{display:block;height:12px;border-radius:6px;background:var(--sea)}
+.br em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums}
+</style>
+<main>
+  <div class="wrap">
+    <div class="list" id="list"><div class="empty"><b>Memuat data…</b>Sebentar</div></div>
+    <section class="recap">
+      <h2>Rekap per kategori</h2>
+      <div class="bars" id="bars"></div>
+    </section>
+    <section class="recap">
+      <h2>Cadangan data</h2>
+      <p style="color:var(--mut);margin:0 0 10px;font-size:15px">Data tersimpan di HP ini saja. Cadangkan rutin (mis. kirim ke WhatsApp/Drive sendiri) supaya aman kalau HP rusak atau aplikasi dihapus.</p>
+      <div class="row"><button class="btn ghost" id="bakBtn">Cadangkan</button><button class="btn ghost" id="resBtn">Pulihkan dari cadangan</button><input type="file" id="resFile" accept=".json,application/json,text/plain" hidden></div>
+    </section>
+  </div>
+</main>
+
+<style>
+.sheet{position:fixed;inset:0;background:#0007;display:none;align-items:flex-end;justify-content:center;z-index:20}
+.sheet.on{display:flex}
+.panel{background:var(--card);width:min(640px,100%);max-height:94vh;overflow:auto;border-radius:20px 20px 0 0;padding:20px max(4vw,16px) 24px;animation:up .2s ease-out}
+@media(min-width:700px){.sheet{align-items:center}.panel{border-radius:20px}}
+@keyframes up{from{transform:translateY(30px);opacity:0}}
+.panel h2{margin:0 0 14px;font-size:24px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.grid .full{grid-column:1/-1}
+@media(max-width:520px){.grid{grid-template-columns:minmax(0,1fr)}}
+label{display:grid;gap:4px;font-size:14px;font-weight:600}
+label .in,textarea.in{width:100%}
+textarea.in{padding:10px 12px;min-height:96px;resize:vertical}
+.seg{display:flex;gap:6px}
+.seg button{flex:1;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-weight:700}
+.seg button[aria-pressed=true]{color:#fff;border-color:transparent}
+.seg .Rendah[aria-pressed=true]{background:#4f8f99}.seg .Sedang[aria-pressed=true]{background:var(--amber)}.seg .Tinggi[aria-pressed=true]{background:var(--coral)}
+.foot{display:flex;gap:8px;justify-content:flex-end;margin-top:18px}
+.save{background:var(--sea);color:#fff}
+.err{color:var(--coral);font-size:14px;margin-top:8px;min-height:1em}
+.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:600;z-index:30;display:none}
+</style>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="fTitle">
+  <form class="panel" id="form" novalidate>
+    <h2 id="fTitle">Komplain baru</h2>
+    <div class="grid">
+      <label>Villa<select class="in" id="villa" required><option value="">Pilih villa</option></select></label>
+      <label>Nama tamu<input class="in" id="tamu" autocomplete="off" placeholder="mis. Mr. Smith"></label>
+      <label>Kategori<select class="in" id="kat"></select></label>
+      <label>Diterima via<select class="in" id="via"></select></label>
+      <div class="full"><span style="font-size:14px;font-weight:600">Prioritas</span>
+        <div class="seg" id="prio"><button type="button" class="Rendah">Rendah</button><button type="button" class="Sedang">Sedang</button><button type="button" class="Tinggi">Tinggi</button></div></div>
+      <label class="full">Isi komplain<textarea class="in" id="desc" required placeholder="Apa yang dikeluhkan tamu?"></textarea></label>
+      <label>PIC / departemen<select class="in" id="pic"></select></label>
+      <label>Dicatat oleh<input class="in" id="by" autocomplete="off" placeholder="Nama staf"></label>
+      <label>Tanggal &amp; jam<input class="in" id="when" type="datetime-local"></label>
+      <label>Kompensasi (jika ada)<input class="in" id="komp" autocomplete="off" placeholder="mis. free breakfast"></label>
+    </div>
+    <div class="err" id="err"></div>
+    <div class="foot">
+      <button type="button" class="btn ghost" id="cancel">Batal</button>
+      <button type="submit" class="btn save" id="saveBtn">Simpan</button>
+    </div>
+  </form>
+</div>
+<div class="sheet" id="ask" role="dialog" aria-modal="true">
+  <div class="panel" style="max-width:420px">
+    <h2>Hapus komplain ini?</h2><p id="askTxt" style="color:var(--mut)"></p>
+    <div class="foot"><button class="btn ghost" id="askNo">Batal</button><button class="btn" style="background:var(--coral);color:#fff" id="askYes">Hapus</button></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+{
+const VILLAS=["Z1","Z2","Z3","Z4","A","B","C","U","V","G","J","L","N","D","E","F","I","K","H","X","Y","DUO","TWIN","M","P","R","S","T","TRIO","O","Q","W","XL","OWNERS","Area umum"];
+const KAT=["Housekeeping / kebersihan","Maintenance / kerusakan","AC / listrik / air","Kolam renang","Wi-Fi / TV","F&B / makanan","Pelayanan staf","Kebisingan","Serangga / hewan","Reservasi / billing","Transport / motor","Lainnya"];
+const VIA=["Langsung (walk-in)","WhatsApp","Telepon","Review online","Email","Staf lain"];
+const PIC=["Front Office","Housekeeping","Engineering","F&B","Security","Manager on Duty","Lainnya"];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const opt=(a)=>a.map(v=>`<option>${esc(v)}</option>`).join("");
+$("villa").innerHTML+=opt(VILLAS);$("kat").innerHTML=opt(KAT);$("via").innerHTML=opt(VIA);$("pic").innerHTML=opt(PIC);$("fKat").innerHTML+=opt(KAT);
+const pad=n=>String(n).padStart(2,"0");
+const localDT=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const fmt=t=>{const d=new Date(t);return `${pad(d.getDate())}/${pad(d.getMonth()+1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`};
+const sameDay=(a,b)=>{a=new Date(a);return a.getFullYear()==b.getFullYear()&&a.getMonth()==b.getMonth()&&a.getDate()==b.getDate()};
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+
+let items=[],col=null,editId=null,prio="Sedang",tab="open",delId=null;
+const toast=m=>{const t=$("toast");t.textContent=m;t.style.display="block";clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display="none",2200)};
+
+/* storage: shared db, or this browser only */
+const local={load(){try{return JSON.parse(store.get("kmp-items")||"[]")}catch(e){return[]}},save(){store.set("kmp-items",JSON.stringify(items))}};
+async function put(it){
+  it.updatedAt=Date.now();
+  if(col){await col.doc(it.id).set(it)}else{const i=items.findIndex(x=>x.id===it.id);if(i<0)items.push(it);else items[i]=it;local.save();render()}
+}
+async function remove(id){if(col){await col.doc(id).delete()}else{items=items.filter(x=>x.id!==id);local.save();render()}}
+
+function filtered(){
+  const q=$("q").value.trim().toLowerCase(),k=$("fKat").value,w=$("fWkt").value,now=new Date();
+  return items.filter(it=>{
+    if(tab==="open"&&it.status==="Selesai")return false;
+    if(["Baru","Proses","Selesai"].includes(tab)&&it.status!==tab)return false;
+    if(tab==="hot"&&(it.status==="Selesai"||it.prioritas!=="Tinggi"))return false;
+    if(k&&it.kategori!==k)return false;
+    if(w==="today"&&!sameDay(it.waktu,now))return false;
+    if(w==="7"&&now-it.waktu>7*864e5)return false;
+    if(w==="month"){const d=new Date(it.waktu);if(d.getMonth()!=now.getMonth()||d.getFullYear()!=now.getFullYear())return false}
+    if(q&&!(`${it.villa} ${it.tamu} ${it.deskripsi} ${it.pic} ${it.kategori} ${(it.log||[]).map(l=>l.text).join(" ")}`.toLowerCase().includes(q)))return false;
+    return true;
+  }).sort((a,b)=>{const r={Tinggi:0,Sedang:1,Rendah:2};if(a.status==="Selesai"!==(b.status==="Selesai"))return a.status==="Selesai"?1:-1;if(a.status!=="Selesai"&&r[a.prioritas]!==r[b.prioritas])return r[a.prioritas]-r[b.prioritas];return b.waktu-a.waktu});
+}
+function card(it){
+  const done=it.status==="Selesai";
+  const log=(it.log||[]).map(l=>`<li><time>${fmt(l.t)}</time><span>${esc(l.text)}${l.by?` <span style="color:var(--mut)">— ${esc(l.by)}</span>`:""}</span></li>`).join("");
+  const dur=done&&it.selesaiAt?` · tuntas dalam ${Math.max(1,Math.round((it.selesaiAt-it.waktu)/6e4))} mnt`:"";
+  return `<article class="tk p-${esc(it.prioritas)}${done?" done":""}" data-id="${esc(it.id)}">
+   <div class="th"><span class="villa">${esc(it.villa)}</span><span class="guest">${esc(it.tamu||"Tamu")}</span><span class="meta">${fmt(it.waktu)}${dur}</span></div>
+   <div class="chips"><span class="chip st-${esc(it.status)}">${esc(it.status)}</span><span class="chip">${esc(it.kategori)}</span><span class="chip">Prioritas ${esc(it.prioritas)}</span><span class="chip">PIC: ${esc(it.pic)}</span>${it.kompensasi?`<span class="chip">Kompensasi: ${esc(it.kompensasi)}</span>`:""}</div>
+   <p class="desc">${esc(it.deskripsi)}</p>
+   <div style="font-size:13px;color:var(--mut)">via ${esc(it.via)}${it.pencatat?` · dicatat ${esc(it.pencatat)}`:""}</div>
+   ${log?`<ul class="log">${log}</ul>`:""}
+   ${done?"":`<form class="addlog"><input class="in" name="t" placeholder="Tambah tindakan / update…" autocomplete="off"><button class="btn ghost">Tambah</button></form>`}
+   <div class="acts">
+    ${it.status==="Baru"?`<button class="go" data-a="proses">Mulai tangani</button>`:""}
+    ${!done?`<button class="fin" data-a="selesai">Tandai selesai</button>`:`<button data-a="buka">Buka lagi</button>`}
+    <button data-a="edit">Ubah</button><button data-a="hapus">Hapus</button>
+   </div></article>`;
+}
+function render(){
+  const now=new Date(),open=items.filter(i=>i.status!=="Selesai");
+  $("cBaru").textContent=items.filter(i=>i.status==="Baru").length;
+  $("cProses").textContent=items.filter(i=>i.status==="Proses").length;
+  $("cHot").textContent=open.filter(i=>i.prioritas==="Tinggi").length;
+  $("cDone").textContent=items.filter(i=>i.status==="Selesai"&&i.selesaiAt&&sameDay(i.selesaiAt,now)).length;
+  const f=filtered();
+  $("list").innerHTML=f.length?f.map(card).join(""):`<div class="empty"><b>${items.length?"Tidak ada komplain yang cocok":"Belum ada komplain tercatat"}</b>${items.length?"Coba ubah filter atau kata pencarian.":"Tekan “+ Komplain baru” saat ada keluhan tamu."}</div>`;
+  const cnt={};const base=$("fWkt").value==="all"?items:items.filter(i=>{const w=$("fWkt").value;if(w==="today")return sameDay(i.waktu,now);if(w==="7")return now-i.waktu<=7*864e5;const d=new Date(i.waktu);return d.getMonth()==now.getMonth()&&d.getFullYear()==now.getFullYear()});
+  base.forEach(i=>cnt[i.kategori]=(cnt[i.kategori]||0)+1);
+  const rows=Object.entries(cnt).sort((a,b)=>b[1]-a[1]),mx=Math.max(1,...rows.map(r=>r[1]));
+  $("bars").innerHTML=rows.length?rows.map(([k,n])=>`<div class="br"><span>${esc(k)}</span><i style="width:${n/mx*100}%"></i><em>${n}</em></div>`).join(""):`<span style="color:var(--mut)">Belum ada data untuk periode ini.</span>`;
+}
+
+/* form */
+function setPrio(p){prio=p;[...$("prio").children].forEach(b=>b.setAttribute("aria-pressed",b.textContent===p))}
+function openForm(it){
+  editId=it?it.id:null;$("fTitle").textContent=it?"Ubah komplain":"Komplain baru";$("err").textContent="";
+  $("villa").value=it?.villa||"";$("tamu").value=it?.tamu||"";$("kat").value=it?.kategori||KAT[0];$("via").value=it?.via||VIA[0];
+  $("desc").value=it?.deskripsi||"";$("pic").value=it?.pic||PIC[0];$("by").value=it?.pencatat||store.get("kmp-by")||"";
+  $("when").value=localDT(new Date(it?.waktu||Date.now()));$("komp").value=it?.kompensasi||"";setPrio(it?.prioritas||"Sedang");
+  $("sheet").classList.add("on");setTimeout(()=>$("villa").focus(),50);
+}
+const close=()=>$("sheet").classList.remove("on");
+$("addBtn").onclick=()=>openForm();$("cancel").onclick=close;
+$("sheet").onclick=e=>{if(e.target.id==="sheet")close()};
+$("prio").onclick=e=>{if(e.target.tagName==="BUTTON")setPrio(e.target.textContent)};
+$("form").onsubmit=async e=>{
+  e.preventDefault();
+  if(!$("villa").value){$("err").textContent="Pilih villa dulu.";return}
+  if(!$("desc").value.trim()){$("err").textContent="Isi komplain belum diisi.";return}
+  const old=items.find(x=>x.id===editId);
+  const it=Object.assign({},old||{id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),status:"Baru",log:[]},{
+    villa:$("villa").value,tamu:$("tamu").value.trim(),kategori:$("kat").value,via:$("via").value,prioritas:prio,
+    deskripsi:$("desc").value.trim(),pic:$("pic").value,pencatat:$("by").value.trim(),kompensasi:$("komp").value.trim(),
+    waktu:new Date($("when").value||Date.now()).getTime()||Date.now()});
+  store.set("kmp-by",it.pencatat);
+  $("saveBtn").disabled=true;
+  try{await put(it);close();toast(old?"Perubahan disimpan":"Komplain tercatat")}catch(er){$("err").textContent=er?.code==="invalid_argument"?"Anda hanya punya akses lihat — tidak bisa menyimpan.":"Gagal menyimpan, coba lagi."}
+  $("saveBtn").disabled=false;
+};
+
+/* card actions */
+$("list").addEventListener("click",async e=>{
+  const b=e.target.closest("button[data-a]");if(!b)return;
+  const it=items.find(x=>x.id===b.closest(".tk").dataset.id);if(!it)return;
+  const by=store.get("kmp-by")||"",c=JSON.parse(JSON.stringify(it));c.log=c.log||[];
+  const a=b.dataset.a;
+  if(a==="edit")return openForm(it);
+  if(a==="hapus"){delId=it.id;$("askTxt").textContent=`Villa ${it.villa} — ${it.deskripsi.slice(0,80)}`;$("ask").classList.add("on");return}
+  if(a==="proses"){c.status="Proses";c.log.push({t:Date.now(),text:"Mulai ditangani",by})}
+  if(a==="selesai"){c.status="Selesai";c.selesaiAt=Date.now();c.log.push({t:Date.now(),text:"Ditandai selesai",by})}
+  if(a==="buka"){c.status="Proses";c.selesaiAt=null;c.log.push({t:Date.now(),text:"Dibuka kembali",by})}
+  try{await put(c)}catch(er){toast("Gagal menyimpan")}
+});
+$("list").addEventListener("submit",async e=>{
+  e.preventDefault();const f=e.target,t=f.t.value.trim();if(!t)return;
+  const it=items.find(x=>x.id===f.closest(".tk").dataset.id);if(!it)return;
+  const c=JSON.parse(JSON.stringify(it));c.log=c.log||[];c.log.push({t:Date.now(),text:t,by:store.get("kmp-by")||""});
+  if(c.status==="Baru")c.status="Proses";
+  try{await put(c)}catch(er){toast("Gagal menyimpan")}
+});
+$("askNo").onclick=()=>$("ask").classList.remove("on");
+$("askYes").onclick=async()=>{$("ask").classList.remove("on");try{await remove(delId);toast("Komplain dihapus")}catch(e){toast("Gagal menghapus")}};
+
+/* filters */
+$("tabs").onclick=e=>{const b=e.target.closest("button");if(!b)return;tab=b.dataset.v;[...$("tabs").children].forEach(x=>x.setAttribute("aria-pressed",x===b));render()};
+$("stats").onclick=e=>{const b=e.target.closest(".stat");if(!b)return;tab=b.dataset.s;[...$("tabs").children].forEach(x=>x.setAttribute("aria-pressed",x.dataset.v===tab));if(tab==="Selesai")$("fWkt").value="today";render()};
+["q","fKat","fWkt"].forEach(id=>$(id).addEventListener("input",render));
+document.addEventListener("keydown",e=>{if(e.key==="Escape"){close();$("ask").classList.remove("on")}});
+
+/* CSV */
+$("csvBtn").onclick=async()=>{
+  const h=["Tanggal","Jam","Villa","Tamu","Kategori","Prioritas","Via","Komplain","PIC","Status","Selesai","Tindakan","Kompensasi","Dicatat oleh"];
+  const q=v=>`"${String(v??"").replace(/"/g,'""')}"`;
+  const rows=filtered().map(i=>{const d=new Date(i.waktu);return[`${pad(d.getDate())}/${pad(d.getMonth()+1)}/${d.getFullYear()}`,`${pad(d.getHours())}:${pad(d.getMinutes())}`,i.villa,i.tamu,i.kategori,i.prioritas,i.via,i.deskripsi,i.pic,i.status,i.selesaiAt?fmt(i.selesaiAt):"",(i.log||[]).map(l=>`${fmt(l.t)} ${l.text}`).join(" | "),i.kompensasi,i.pencatat].map(q).join(",")});
+  const csv="﻿"+[h.map(q).join(","),...rows].join("\n"),d=new Date();
+  const name=`komplain_${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}.csv`;
+  if(window.Android){Android.saveFile(name,csv,"text/csv");return}
+  try{await navigator.clipboard.writeText(csv);toast(`${rows.length} baris disalin`)}catch(e){toast("Gagal menyalin")}
+};
+
+/* backup / restore */
+$("bakBtn").onclick=()=>{
+  const d=new Date(),name=`cadangan_komplain_${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}.json`;
+  const txt=JSON.stringify({app:"buku-komplain",v:1,dibuat:Date.now(),items});
+  if(window.Android){Android.saveFile(name,txt,"application/json");return}
+  navigator.clipboard.writeText(txt).then(()=>toast("Cadangan disalin"),()=>toast("Gagal"));
+};
+$("resBtn").onclick=()=>$("resFile").click();
+$("resFile").onchange=async e=>{
+  const f=e.target.files[0];e.target.value="";if(!f)return;
+  try{
+    const data=JSON.parse(await f.text()),arr=Array.isArray(data)?data:data.items;
+    if(!Array.isArray(arr))throw 0;
+    const map=new Map(items.map(i=>[i.id,i]));let n=0;
+    arr.forEach(i=>{if(i&&i.id&&i.villa){const o=map.get(i.id);if(!o||(i.updatedAt||0)>(o.updatedAt||0)){map.set(i.id,i);n++}}});
+    items=[...map.values()];local.save();render();toast(`${n} komplain dipulihkan`);
+  }catch(er){toast("File cadangan tidak valid")}
+};
+window.onSaved=m=>toast(m);
+
+/* start */
+items=local.load();render();
+}
+</script>
+</body>
+</html>
