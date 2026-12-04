@@ -3,6 +3,8 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -23,3 +25,12 @@ jobs:
         with:
           name: BukuKomplain-apk
           path: app/build/outputs/apk/release/*.apk
+      - name: Rename APK
+        run: cp app/build/outputs/apk/release/*.apk KomplainTamu.apk
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Komplain Tamu v1.0.${{ github.run_number }}
+          body: "Unduh **KomplainTamu.apk** di bawah, lalu buka di HP untuk memasang/memperbarui."
+          files: KomplainTamu.apk
+          make_latest: true
