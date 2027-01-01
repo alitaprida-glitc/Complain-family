@@ -2,7 +2,14 @@
 <html lang="id">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e4f5c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Komplain">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Buku Komplain Tamu</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -26,7 +33,7 @@ button{cursor:pointer}
 <body>
 
 <style>
-header{background:var(--sea);color:#eaf6f5;padding:22px 0 26px}
+header{background:var(--sea);color:#eaf6f5;padding:calc(22px + env(safe-area-inset-top)) 0 26px}
 .top{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;justify-content:space-between}
 h1{font-size:clamp(26px,5vw,40px);line-height:1.05;margin:0;font-weight:800;letter-spacing:-.01em}
 .sub{margin:4px 0 0;color:#b9dcdc;font-size:15px}
@@ -89,7 +96,7 @@ h1{font-size:clamp(26px,5vw,40px);line-height:1.05;margin:0;font-weight:800;lett
 </div>
 
 <style>
-main{padding:18px 0 60px}
+main{padding:18px 0 calc(60px + env(safe-area-inset-bottom))}
 .list{display:grid;gap:12px}
 .tk{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px 12px;position:relative;border-left:6px solid var(--line)}
 .tk.p-Tinggi{border-left-color:var(--coral)}.tk.p-Sedang{border-left-color:var(--amber)}.tk.p-Rendah{border-left-color:#7fb5bd}
@@ -129,7 +136,7 @@ main{padding:18px 0 60px}
     </section>
     <section class="recap">
       <h2>Cadangan data</h2>
-      <p style="color:var(--mut);margin:0 0 10px;font-size:15px">Data tersimpan di HP ini saja. Cadangkan rutin (mis. kirim ke WhatsApp/Drive sendiri) supaya aman kalau HP rusak atau aplikasi dihapus.</p>
+      <p style="color:var(--mut);margin:0 0 10px;font-size:15px">Data tersimpan di perangkat ini saja. Cadangkan rutin (mis. kirim ke WhatsApp/Drive sendiri) supaya aman kalau HP rusak atau aplikasi dihapus.</p>
       <div class="row"><button class="btn ghost" id="bakBtn">Cadangkan</button><button class="btn ghost" id="resBtn">Pulihkan dari cadangan</button><input type="file" id="resFile" accept=".json,application/json,text/plain" hidden></div>
     </section>
   </div>
@@ -325,15 +332,20 @@ $("csvBtn").onclick=async()=>{
   const csv="﻿"+[h.map(q).join(","),...rows].join("\n"),d=new Date();
   const name=`komplain_${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}.csv`;
   if(window.Android){Android.saveFile(name,csv,"text/csv");return}
-  try{await navigator.clipboard.writeText(csv);toast(`${rows.length} baris disalin`)}catch(e){toast("Gagal menyalin")}
+  webSave(name,csv,"text/csv");
 };
 
+async function webSave(name,text,mime){
+  try{const f=new File([text],name,{type:mime});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:name});return}}catch(e){if(e&&e.name==="AbortError")return}
+  try{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type:mime}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);toast("File diunduh")}
+  catch(e){try{await navigator.clipboard.writeText(text);toast("Disalin ke clipboard")}catch(_){toast("Gagal menyimpan")}}
+}
 /* backup / restore */
 $("bakBtn").onclick=()=>{
   const d=new Date(),name=`cadangan_komplain_${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}.json`;
   const txt=JSON.stringify({app:"buku-komplain",v:1,dibuat:Date.now(),items});
   if(window.Android){Android.saveFile(name,txt,"application/json");return}
-  navigator.clipboard.writeText(txt).then(()=>toast("Cadangan disalin"),()=>toast("Gagal"));
+  webSave(name,txt,"application/json");
 };
 $("resBtn").onclick=()=>$("resFile").click();
 $("resFile").onchange=async e=>{
