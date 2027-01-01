@@ -136,8 +136,18 @@ main{padding:18px 0 calc(60px + env(safe-area-inset-bottom))}
     </section>
     <section class="recap">
       <h2>Cadangan data</h2>
-      <p style="color:var(--mut);margin:0 0 10px;font-size:15px">Data tersimpan di perangkat ini saja. Cadangkan rutin (mis. kirim ke WhatsApp/Drive sendiri) supaya aman kalau HP rusak atau aplikasi dihapus.</p>
+      <p style="color:var(--mut);margin:0 0 10px;font-size:15px">Tanpa sinkron online, data tersimpan di perangkat ini saja. Cadangkan rutin (mis. kirim ke WhatsApp/Drive sendiri) supaya aman kalau HP rusak atau aplikasi dihapus.</p>
       <div class="row"><button class="btn ghost" id="bakBtn">Cadangkan</button><button class="btn ghost" id="resBtn">Pulihkan dari cadangan</button><input type="file" id="resFile" accept=".json,application/json,text/plain" hidden></div>
+    </section>
+    <section class="recap" id="syncPanel">
+      <h2>Sinkron online (Google Sheet)</h2>
+      <p style="color:var(--mut);margin:0 0 10px;font-size:15px">Sambungkan ke Google Sheet Anda supaya data sama di semua HP. Isi link Web App dan kunci yang sama di setiap HP. <a href="https://alitaprida-glitc.github.io/Complain-family/setup.html" style="color:var(--sea);font-weight:700">Panduan pasang</a></p>
+      <div class="grid">
+        <label class="full">Link Web App<input class="in" id="sUrl" inputmode="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></label>
+        <label class="full">Kunci<input class="in" id="sKey" autocomplete="off" placeholder="kunci yang Anda tulis di skrip"></label>
+      </div>
+      <div class="row" style="margin-top:10px"><button class="btn save" id="sSave">Simpan &amp; sinkronkan</button><button class="btn ghost" id="sOff" hidden>Putuskan</button></div>
+      <p id="sState" style="font-size:14px;color:var(--mut);margin:8px 0 0"></p>
     </section>
   </div>
 </main>
@@ -216,15 +226,50 @@ const toast=m=>{const t=$("toast");t.textContent=m;t.style.display="block";clear
 
 /* storage: shared db, or this browser only */
 const local={load(){try{return JSON.parse(store.get("kmp-items")||"[]")}catch(e){return[]}},save(){store.set("kmp-items",JSON.stringify(items))}};
+const live=()=>items.filter(i=>!i.deleted);
+let dirty=new Set();try{dirty=new Set(JSON.parse(store.get("kmp-dirty")||"[]"))}catch(e){}
+const saveDirty=()=>store.set("kmp-dirty",JSON.stringify([...dirty]));
 async function put(it){
   it.updatedAt=Date.now();
-  if(col){await col.doc(it.id).set(it)}else{const i=items.findIndex(x=>x.id===it.id);if(i<0)items.push(it);else items[i]=it;local.save();render()}
+  const i=items.findIndex(x=>x.id===it.id);if(i<0)items.push(it);else items[i]=it;
+  local.save();dirty.add(it.id);saveDirty();render();sync();
 }
-async function remove(id){if(col){await col.doc(id).delete()}else{items=items.filter(x=>x.id!==id);local.save();render()}}
+async function remove(id){const o=items.find(x=>x.id===id);if(!o)return;const c=JSON.parse(JSON.stringify(o));c.deleted=true;await put(c)}
+
+/* online sync with the owner's Google Sheet (Apps Script web app) */
+const cfg=()=>({url:store.get("kmp-url")||"",key:store.get("kmp-key")||""});
+let syncing=false,again=false,lastOk=0;
+function status(){
+  const c=cfg();if(!c.url){$("mode").textContent="";return}
+  const n=dirty.size,t=lastOk?`${pad(new Date(lastOk).getHours())}:${pad(new Date(lastOk).getMinutes())}`:"";
+  $("mode").textContent=syncing?"Menyinkronkan…":n?`Belum tersinkron: ${n} perubahan menunggu internet`:(t?`Tersinkron dengan Google Sheet · ${t}`:"Menyambungkan ke Google Sheet…");
+}
+function merge(remote){
+  const m=new Map(items.map(i=>[i.id,i]));
+  remote.forEach(r=>{if(!r||!r.id)return;const o=m.get(r.id);if(!o||(r.updatedAt||0)>(o.updatedAt||0)){m.set(r.id,r);dirty.delete(r.id)}});
+  items=[...m.values()];local.save();saveDirty();
+}
+async function sync(){
+  const c=cfg();if(!c.url)return;
+  if(syncing){again=true;return}
+  syncing=true;status();
+  try{
+    const push=items.filter(i=>dirty.has(i.id)).map(i=>({...i})),sent=new Map(push.map(i=>[i.id,i.updatedAt]));
+    const res=push.length
+      ?await fetch(c.url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({key:c.key,items:push})})
+      :await fetch(c.url+(c.url.includes("?")?"&":"?")+"key="+encodeURIComponent(c.key)+"&t="+Date.now());
+    const j=await res.json();
+    if(!j.ok)throw new Error(j.error==="kunci"?"kunci":"server");
+    items.forEach(i=>{if(sent.get(i.id)===i.updatedAt)dirty.delete(i.id)});
+    merge(j.items||[]);lastOk=Date.now();render();
+  }catch(e){if(e.message==="kunci")toast("Kunci sinkron salah — cek di Pengaturan sinkron")}
+  syncing=false;status();
+  if(again){again=false;sync()}
+}
 
 function filtered(){
   const q=$("q").value.trim().toLowerCase(),k=$("fKat").value,w=$("fWkt").value,now=new Date();
-  return items.filter(it=>{
+  return live().filter(it=>{
     if(tab==="open"&&it.status==="Selesai")return false;
     if(["Baru","Proses","Selesai"].includes(tab)&&it.status!==tab)return false;
     if(tab==="hot"&&(it.status==="Selesai"||it.prioritas!=="Tinggi"))return false;
@@ -254,14 +299,14 @@ function card(it){
    </div></article>`;
 }
 function render(){
-  const now=new Date(),open=items.filter(i=>i.status!=="Selesai");
-  $("cBaru").textContent=items.filter(i=>i.status==="Baru").length;
-  $("cProses").textContent=items.filter(i=>i.status==="Proses").length;
+  const now=new Date(),L=live(),open=L.filter(i=>i.status!=="Selesai");
+  $("cBaru").textContent=L.filter(i=>i.status==="Baru").length;
+  $("cProses").textContent=L.filter(i=>i.status==="Proses").length;
   $("cHot").textContent=open.filter(i=>i.prioritas==="Tinggi").length;
-  $("cDone").textContent=items.filter(i=>i.status==="Selesai"&&i.selesaiAt&&sameDay(i.selesaiAt,now)).length;
+  $("cDone").textContent=L.filter(i=>i.status==="Selesai"&&i.selesaiAt&&sameDay(i.selesaiAt,now)).length;
   const f=filtered();
-  $("list").innerHTML=f.length?f.map(card).join(""):`<div class="empty"><b>${items.length?"Tidak ada komplain yang cocok":"Belum ada komplain tercatat"}</b>${items.length?"Coba ubah filter atau kata pencarian.":"Tekan “+ Komplain baru” saat ada keluhan tamu."}</div>`;
-  const cnt={};const base=$("fWkt").value==="all"?items:items.filter(i=>{const w=$("fWkt").value;if(w==="today")return sameDay(i.waktu,now);if(w==="7")return now-i.waktu<=7*864e5;const d=new Date(i.waktu);return d.getMonth()==now.getMonth()&&d.getFullYear()==now.getFullYear()});
+  $("list").innerHTML=f.length?f.map(card).join(""):`<div class="empty"><b>${L.length?"Tidak ada komplain yang cocok":"Belum ada komplain tercatat"}</b>${L.length?"Coba ubah filter atau kata pencarian.":"Tekan “+ Komplain baru” saat ada keluhan tamu."}</div>`;
+  const cnt={};const base=$("fWkt").value==="all"?L:L.filter(i=>{const w=$("fWkt").value;if(w==="today")return sameDay(i.waktu,now);if(w==="7")return now-i.waktu<=7*864e5;const d=new Date(i.waktu);return d.getMonth()==now.getMonth()&&d.getFullYear()==now.getFullYear()});
   base.forEach(i=>cnt[i.kategori]=(cnt[i.kategori]||0)+1);
   const rows=Object.entries(cnt).sort((a,b)=>b[1]-a[1]),mx=Math.max(1,...rows.map(r=>r[1]));
   $("bars").innerHTML=rows.length?rows.map(([k,n])=>`<div class="br"><span>${esc(k)}</span><i style="width:${n/mx*100}%"></i><em>${n}</em></div>`).join(""):`<span style="color:var(--mut)">Belum ada data untuk periode ini.</span>`;
@@ -355,13 +400,27 @@ $("resFile").onchange=async e=>{
     if(!Array.isArray(arr))throw 0;
     const map=new Map(items.map(i=>[i.id,i]));let n=0;
     arr.forEach(i=>{if(i&&i.id&&i.villa){const o=map.get(i.id);if(!o||(i.updatedAt||0)>(o.updatedAt||0)){map.set(i.id,i);n++}}});
-    items=[...map.values()];local.save();render();toast(`${n} komplain dipulihkan`);
+    items=[...map.values()];arr.forEach(i=>{if(i&&i.id&&map.get(i.id)===i)dirty.add(i.id)});local.save();saveDirty();render();sync();toast(`${n} komplain dipulihkan`);
   }catch(er){toast("File cadangan tidak valid")}
 };
 window.onSaved=m=>toast(m);
 
 /* start */
 items=local.load();render();
+/* sync settings */
+const sp=$("syncPanel");
+function fillSync(){const c=cfg();$("sUrl").value=c.url;$("sKey").value=c.key;$("sOff").hidden=!c.url;$("sState").textContent=c.url?"Tersambung. Data otomatis disinkronkan.":"Belum tersambung — data hanya di perangkat ini."}
+$("sSave").onclick=async()=>{
+  const url=$("sUrl").value.trim(),key=$("sKey").value.trim();
+  if(!/^https:\/\/script\.google(usercontent)?\.com\//.test(url)){$("sState").textContent="Link harus link Web App Apps Script (https://script.google.com/macros/s/…/exec).";return}
+  store.set("kmp-url",url);store.set("kmp-key",key);items.forEach(i=>dirty.add(i.id));saveDirty();fillSync();await sync();
+  $("sState").textContent=lastOk?"Tersambung. Data otomatis disinkronkan.":"Belum berhasil tersambung — cek link, kunci, dan internet.";
+};
+$("sOff").onclick=()=>{store.set("kmp-url","");store.set("kmp-key","");fillSync();status();toast("Sinkron dimatikan")};
+fillSync();status();sync();
+setInterval(()=>{if(document.visibilityState==="visible")sync()},30000);
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")sync()});
+window.addEventListener("online",sync);
 }
 </script>
 </body>

@@ -23,6 +23,7 @@ jobs:
           mkdir -p site
           cp app/src/main/assets/index.html site/
           cp web/* site/
+          cp google-apps-script/Code.gs site/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
